@@ -1,5 +1,18 @@
 # coverage reports
 coverage
+coverage.*
+*.lcov
+*.tsbuildinfo
+vitest.config.js
+vitest.config.js.map
+
+# logs
+*.log
+logs/
+
+# local test artifacts
+.nyc_output/
+vitest-report/
 
 # API keys and secrets
 .env

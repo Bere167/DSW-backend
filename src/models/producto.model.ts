@@ -1,78 +1,49 @@
-import { DataTypes, Model, Optional } from 'sequelize';
-import { sequelize } from '../shared/db/sequelize.js';
-import { TipoProducto } from './tipoproducto.model.js';
+import 'reflect-metadata';
+import { Entity, ManyToOne, OptionalProps, PrimaryKey, PrimaryKeyProp, Property } from '@mikro-orm/core';
+import { TipoProducto as TipoProductoEntity } from './tipoproducto.model.js';
+import type { TipoProducto } from './tipoproducto.model.js';
+import { OrmEntity } from './base.model.js';
 
-export interface ProductoAttributes {
-  idproducto: number;
-  nombre_prod: string;
-  precio: number;
-  desc_prod?: string | null;
-  cant_stock?: number | null;
-  imagen?: string | null;
-  id_tipoprod: number;
-  activo: boolean;
-}
+@Entity({ tableName: 'producto' })
+export class Producto extends OrmEntity {
+  [PrimaryKeyProp]?: 'idproducto';
+  [OptionalProps]?: 'idproducto' | 'desc_prod' | 'cant_stock' | 'imagen' | 'activo' | 'id_tipoprod';
 
-// Para creación (idproducto es opcional)
-export interface ProductoCreationAttributes extends Optional<ProductoAttributes, 'idproducto'> {}
+  @PrimaryKey({ fieldName: 'idproducto', autoincrement: true })
+  idproducto!: number;
 
-export class Producto extends Model<ProductoAttributes, ProductoCreationAttributes>
-  implements ProductoAttributes {
-  public idproducto!: number;
-  public nombre_prod!: string;
-  public precio!: number;
-  public desc_prod!: string | null;
-  public cant_stock!: number | null;
-  public imagen!: string | null;
-  public id_tipoprod!: number;
-  public activo!: boolean;
+  @Property({ length: 255 })
+  nombre_prod!: string;
 
-  public TipoProducto?: TipoProducto;
-}
+  @Property({ columnType: 'decimal(10,2)' })
+  precio!: number;
 
-Producto.init(
-  {
-    idproducto: {
-      type: DataTypes.INTEGER,
-      primaryKey: true,
-      autoIncrement: true,
-    },
-    nombre_prod: {
-      type: DataTypes.STRING,
-      allowNull: false,
-    },
-    precio: {
-      type: DataTypes.DECIMAL(10, 2),
-      allowNull: false,
-    },
-    desc_prod: {
-      type: DataTypes.STRING(1000),
-      allowNull: true,
-    },
-    cant_stock: {
-      type: DataTypes.INTEGER,
-      allowNull: true,
-    },
-    imagen: {
-      type: DataTypes.STRING,
-      allowNull: true,
-    },
-    id_tipoprod: {
-      type: DataTypes.INTEGER,
-      allowNull: false,
-    },
-    activo: {
-      type: DataTypes.BOOLEAN,
-      allowNull: false,
-      defaultValue: true,
-    },
-  },
-  {
-    sequelize,
-    modelName: 'Producto',
-    tableName: 'producto',
-    timestamps: false,
+  @Property({ length: 1000, nullable: true })
+  desc_prod: string | null = null;
+
+  @Property({ nullable: true, default: 0 })
+  cant_stock: number | null = 0;
+
+  @Property({ nullable: true, length: 255 })
+  imagen: string | null = null;
+
+  @ManyToOne(() => TipoProductoEntity, {
+    fieldName: 'id_tipoprod',
+    nullable: false,
+    createForeignKeyConstraint: false,
+  })
+  TipoProducto!: TipoProducto;
+
+  @Property({ default: true })
+  activo = true;
+
+  get id_tipoprod(): number {
+    return this.TipoProducto.idtipo_producto;
   }
-);
 
-
+  toJSON(): Record<string, unknown> {
+    const data = super.toJSON();
+    if (!this.TipoProducto?.isInitialized()) delete data.TipoProducto;
+    return { ...data, id_tipoprod: this.id_tipoprod };
+  }
+}

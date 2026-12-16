@@ -42,9 +42,9 @@ export const validateToken = (
     return;
   }
 
-  const token = authHeader.split(' ')[1];
+  const [scheme, token] = authHeader.split(' ');
 
-  if (!token) {
+  if (scheme?.toLowerCase() !== 'bearer' || !token) {
     res.status(401).json({ message: 'Formato de token inválido' });
     return;
   }

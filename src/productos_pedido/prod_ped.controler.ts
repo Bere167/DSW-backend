@@ -1,8 +1,9 @@
 import { Request, Response, NextFunction } from "express";
 import { ProductosPedidoRepository } from "./prod_ped.repository.js";
 import { ProductosPedido } from "../models/prod_ped.model.js";
-import { Producto } from "../models/producto.model.js"; 
+import { Producto } from "../models/producto.model.js";
 import { Pedido } from "../models/pedido.model.js";
+import { getEntityManager } from '../shared/db/orm.js';
 
 const repository = new ProductosPedidoRepository();
 
@@ -37,17 +38,27 @@ async function findAll(req: Request, res: Response) {
 // 📊 VER PRODUCTOS DE UN PEDIDO (principal funcionalidad e-commerce)
 async function findByPedido(req: Request, res: Response) {
   const id_pedido = Number.parseInt(req.params.id_pedido);
-  
+
   if (isNaN(id_pedido)) {
     return res.status(400).json({ message: 'ID de pedido inválido' });
   }
 
   try {
+    const pedido = await getEntityManager().findOne(Pedido, { id_pedido });
+    if (!pedido) {
+      return res.status(404).json({ message: 'Pedido no encontrado' });
+    }
+
+    const user = (req as any).user;
+    if (user.tipo_usuario !== 1 && pedido.id_usuario !== user.id) {
+      return res.status(403).json({ message: 'No tiene permisos para consultar este pedido' });
+    }
+
     // El repository devuelve un OBJETO, no un array
     const resultado = await repository.findByPedido(id_pedido);
-    
+
     if (!resultado || !resultado.productos || resultado.productos.length === 0) {
-      return res.status(404).json({ 
+      return res.status(404).json({
         message: 'No se encontraron productos para este pedido',
         data: {
           id_pedido: id_pedido,
@@ -59,7 +70,7 @@ async function findByPedido(req: Request, res: Response) {
       });
     }
     // Ya viene calculado desde el repository
-    res.json({ 
+    res.json({
       data: resultado.productos,
       resumen: {
         id_pedido: resultado.id_pedido,
@@ -82,7 +93,7 @@ async function findOne(req: Request, res: Response) {
   try {
     // ✅ CORREGIDO - Usar método correcto:
     const producto = await repository.findByPedidoYProducto(id_pedido, id_producto);
-    
+
     if (!producto) {
       return res.status(404).json({ message: 'Producto en pedido no encontrado' });
     }
@@ -98,53 +109,23 @@ async function add(req: Request, res: Response) {
 
   // Validaciones básicas
   if (!input.id_pedido || !input.id_producto || !input.cantidad || input.cantidad <= 0) {
-    return res.status(400).json({ 
-      message: 'ID pedido, ID producto y cantidad (>0) son requeridos' 
+    return res.status(400).json({
+      message: 'ID pedido, ID producto y cantidad (>0) son requeridos'
     });
   }
 
   try {
-    // Buscar el producto para obtener el precio actual
-    const producto = await Producto.findByPk(input.id_producto);
-    if (!producto) {
-      return res.status(404).json({ message: "Producto no encontrado" });
-    }
-
     const cantidad = Number(input.cantidad);
-    const precio_unitario = Number(producto.precio);
-    const precio_parcial = cantidad * precio_unitario;
-
-    // Pasa un objeto plano al repository
-    const creado = await repository.add({
-      id_pedido: Number(input.id_pedido),
-      id_producto: Number(input.id_producto),
+    const resultado = await repository.addToPedidoTransaction(
+      Number(input.id_pedido),
+      Number(input.id_producto),
       cantidad,
-      precio_unitario,
-      precio_parcial
-    });
-
-    if (!creado) {
-      return res.status(500).json({ message: "No se pudo crear el producto en el pedido" });
-    }
-
-    // Recalcular el total del pedido
-    const productos = await repository.findByPedido(creado.id_pedido);
-    const nuevoTotal = productos.productos.reduce(
-      (sum: number, p: any) => sum + (Number(p.precio_parcial) || 0),
-      0
     );
 
-    // Actualizar el total en la tabla pedido
-    await Pedido.update(
-      { total_pedido: nuevoTotal },
-      { where: { id_pedido: creado.id_pedido } }
-    );
-
-    // Devuelve la respuesta aquí, donde nuevoTotal está definido
-    return res.status(201).json({ 
-      message: "Producto agregado al pedido exitosamente", 
-      data: creado,
-      total_pedido_actualizado: nuevoTotal
+    return res.status(201).json({
+      message: 'Producto agregado al pedido exitosamente',
+      data: resultado.registro,
+      total_pedido_actualizado: resultado.total,
     });
 
   } catch (error: any) {
@@ -162,30 +143,12 @@ async function update(req: Request, res: Response) {
   }
 
   try {
-    const actualizado = await repository.updateByPedidoYProducto(id_pedido, id_producto, { cantidad });
-    
-    if (!actualizado) {
-      return res.status(404).json({ message: 'Producto en pedido no encontrado' });
-    }
+    const resultado = await repository.updateQuantityTransaction(id_pedido, id_producto, cantidad);
 
-
-    // Recalcular el total del pedido
-    const productos = await repository.findByPedido(id_pedido);
-    const nuevoTotal = productos.productos.reduce(
-      (sum: number, p: any) => sum + (Number(p.precio_parcial) || 0),
-      0
-    );
-
-    // Actualizar el total en la tabla pedido
-    await Pedido.update(
-      { total_pedido: nuevoTotal },
-      { where: { id_pedido } }
-    );
-
-    res.json({ 
+    res.json({
       message: 'Cantidad actualizada exitosamente',
-      data: actualizado,
-      total_pedido_actualizado: nuevoTotal
+      data: resultado.registro,
+      total_pedido_actualizado: resultado.total,
     });
   } catch (error: any) {
     res.status(400).json({ message: error.message });
@@ -198,43 +161,24 @@ async function remove(req: Request, res: Response) {
   const id_producto = Number.parseInt(req.params.id_producto);
 
   try {
-    // 1. Elimina el producto del pedido
-    const eliminado = await repository.deleteByPedidoYProducto(id_pedido, id_producto);
-    if (!eliminado) {
-      return res.status(404).json({ message: 'Producto en pedido no encontrado' });
-    }
+    const resultado = await repository.removeFromPedidoTransaction(id_pedido, id_producto);
 
-    // 2. Busca los productos restantes en el pedido
-    const productos = await repository.findByPedido(id_pedido);
-
-    // 3. Calcula el nuevo total (si no hay productos, será 0)
-    const nuevoTotal = (productos.productos ?? []).reduce(
-      (sum: number, p: any) => sum + (Number(p.precio_parcial) || 0),
-      0
-    );
-
-    // 4. Actualiza el total en la tabla pedido
-    await Pedido.update(
-      { total_pedido: nuevoTotal },
-      { where: { id_pedido } }
-    );
-
-    res.json({ 
+    res.json({
       message: 'Producto eliminado del pedido exitosamente',
-      data: eliminado,
-      total_pedido_actualizado: nuevoTotal
+      data: resultado.registro,
+      total_pedido_actualizado: resultado.total,
     });
   } catch (error: any) {
     res.status(400).json({ message: error.message });
   }
 }
 
-export { 
-  sanitizeProductosPedidoInput, 
-  findAll, 
+export {
+  sanitizeProductosPedidoInput,
+  findAll,
   findByPedido,    // ← Funcionalidad principal
-  findOne, 
-  add, 
-  update, 
+  findOne,
+  add,
+  update,
   remove
 };

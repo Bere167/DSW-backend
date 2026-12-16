@@ -1,0 +1,48 @@
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: tiendainformatica
+      MYSQL_ROOT_PASSWORD: ${DB_PASS}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: [ "CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  backend:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PORT: 4000
+      SECRET: ${SECRET}
+      DB_HOST: mysql
+      DB_NAME: tiendainformatica
+      DB_USER: root
+      DB_PASS: ${DB_PASS}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN}
+      MP_FRONTEND_URL: ${MP_FRONTEND_URL}
+      MP_BACKEND_URL: ${MP_BACKEND_URL}
+
+  frontend:
+    build:
+      context: ${FRONTEND_CONTEXT:-../Frontend-dsw}
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api
+        VITE_ASSET_URL: ""
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  mysql_data:

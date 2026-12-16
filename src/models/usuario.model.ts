@@ -1,80 +1,49 @@
-import { DataTypes, Model, Optional } from 'sequelize';
-import { sequelize } from '../shared/db/sequelize.js';
+import 'reflect-metadata';
+import {
+  Collection,
+  Entity,
+  OptionalProps,
+  PrimaryKey,
+  PrimaryKeyProp,
+  Property,
+} from '@mikro-orm/core';
+import { OrmEntity } from './base.model.js';
 
-export interface UsuarioAttributes {
-  id_usuario: number;
-  user_usuario: string;
-  contraseña: string;
-  email_usuario: string;
-  tel_usuario: number;
-  direccion_usuario: string;
-  nombre_usuario: string;
-  apellido_usuario: string;
-  tipo_usuario: number;
-}
+@Entity({ tableName: 'usuario' })
+export class Usuario extends OrmEntity {
+  [PrimaryKeyProp]?: 'id_usuario';
+  [OptionalProps]?: 'id_usuario' | 'tipo_usuario';
 
-export interface UsuarioCreationAttributes extends Optional<UsuarioAttributes, 'id_usuario'> {}
+  @PrimaryKey({ fieldName: 'id_usuario', autoincrement: true })
+  id_usuario!: number;
 
-export class Usuario extends Model<UsuarioAttributes, UsuarioCreationAttributes>
-  implements UsuarioAttributes {
-  public id_usuario!: number;
-  public user_usuario!: string;
-  public contraseña!: string;
-  public email_usuario!: string;
-  public tel_usuario!: number;
-  public direccion_usuario!: string;
-  public nombre_usuario!: string;
-  public apellido_usuario!: string;
-  public tipo_usuario!: number;
-}
+  @Property({ length: 50, unique: true })
+  user_usuario!: string;
 
-Usuario.init(
-  {
-    id_usuario: {
-      type: DataTypes.INTEGER,
-      autoIncrement: true,
-      primaryKey: true,
-    },
-    user_usuario: {
-      type: DataTypes.STRING,
-      allowNull: false,
-      unique: true,
-    },
-    contraseña: {
-      type: DataTypes.STRING,
-      allowNull: false,
-    },
-    email_usuario: {
-      type: DataTypes.STRING,
-      allowNull: false,
-      unique: true,
-    },
-    tel_usuario: {
-      type: DataTypes.BIGINT,
-      allowNull: false,
-    },
-    direccion_usuario: {
-      type: DataTypes.STRING,
-      allowNull: false,
-    },
-    nombre_usuario: {
-      type: DataTypes.STRING,
-      allowNull: false,
-    },
-    apellido_usuario: {
-      type: DataTypes.STRING,
-      allowNull: false,
-    },
-    tipo_usuario: {
-      type: DataTypes.INTEGER,
-      allowNull: false,
-      defaultValue: 2, // 2 = cliente, 1 = admin
-    },
-  },
-  {
-    sequelize,
-    modelName: 'Usuario',
-    tableName: 'usuario',
-    timestamps: false,
+  @Property({ length: 255 })
+  contraseña!: string;
+
+  @Property({ length: 100, unique: true })
+  email_usuario!: string;
+
+  @Property({ columnType: 'bigint' })
+  tel_usuario!: number;
+
+  @Property({ length: 255 })
+  direccion_usuario!: string;
+
+  @Property({ length: 100 })
+  nombre_usuario!: string;
+
+  @Property({ length: 100 })
+  apellido_usuario!: string;
+
+  @Property({ default: 2 })
+  tipo_usuario = 2;
+
+  toJSON(): Record<string, unknown> {
+    const data = super.toJSON();
+    delete data.contraseña;
+    return data;
   }
-);
+}

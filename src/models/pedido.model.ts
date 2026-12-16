@@ -1,58 +1,75 @@
-import { DataTypes, Model, Optional } from 'sequelize';
-import { sequelize } from '../shared/db/sequelize.js';
-import { Usuario } from './usuario.model.js';
-import { ProductosPedido } from './prod_ped.model.js';
+import 'reflect-metadata';
+import {
+  Collection,
+  Entity,
+  ManyToOne,
+  OneToMany,
+  OptionalProps,
+  PrimaryKey,
+  PrimaryKeyProp,
+  Property,
+} from '@mikro-orm/core';
+import { Usuario as UsuarioEntity } from './usuario.model.js';
+import type { Usuario } from './usuario.model.js';
+import { ProductosPedido as ProductosPedidoEntity } from './prod_ped.model.js';
+import type { ProductosPedido } from './prod_ped.model.js';
+import { OrmEntity } from './base.model.js';
 
-export interface PedidoAttributes {
-  id_pedido: number;
-  fecha_pedido: Date;
-  estado_pedido: string;
-  total_pedido: number;
-  id_usuario: number;
-}
+@Entity({ tableName: 'pedido' })
+export class Pedido extends OrmEntity {
+  [PrimaryKeyProp]?: 'id_pedido';
+  [OptionalProps]?: 'id_pedido' | 'id_usuario';
 
-export interface PedidoCreationAttributes extends Optional<PedidoAttributes, 'id_pedido'> {}
+  @PrimaryKey({ fieldName: 'id_pedido', autoincrement: true })
+  id_pedido!: number;
 
-export class Pedido extends Model<PedidoAttributes, PedidoCreationAttributes>
-  implements PedidoAttributes {
-  public id_pedido!: number;
-  public fecha_pedido!: Date;
-  public estado_pedido!: string;
-  public total_pedido!: number;
-  public id_usuario!: number;
+  @Property()
+  fecha_pedido!: Date;
 
-  public usuario?: Usuario;
-  public productosPedido?: ProductosPedido[];
-}
+  @Property({ length: 255 })
+  estado_pedido!: string;
 
-Pedido.init(
-  {
-    id_pedido: {
-      type: DataTypes.INTEGER,
-      primaryKey: true,
-      autoIncrement: true,
-    },
-    fecha_pedido: {
-      type: DataTypes.DATE,
-      allowNull: false,
-    },
-    estado_pedido: {
-      type: DataTypes.STRING,
-      allowNull: false,
-    },
-    total_pedido: {
-      type: DataTypes.DECIMAL(10, 2),
-      allowNull: false,
-    },
-    id_usuario: {
-      type: DataTypes.INTEGER,
-      allowNull: false,
-    },
-  },
-  {
-    sequelize,
-    modelName: 'Pedido',
-    tableName: 'pedido',
-    timestamps: false,
+  @Property({ columnType: 'decimal(10,2)' })
+  total_pedido!: number;
+
+  @ManyToOne(() => UsuarioEntity, {
+    fieldName: 'id_usuario',
+    nullable: false,
+    createForeignKeyConstraint: false,
+  })
+  usuario!: Usuario;
+
+  @OneToMany(() => ProductosPedidoEntity, item => item.pedido)
+  productosPedido = new Collection<ProductosPedido>(this);
+
+  get id_usuario(): number {
+    return this.usuario.id_usuario;
   }
-);
+
+  toJSON(): Record<string, unknown> {
+    const data = super.toJSON();
+    if (this.usuario?.isInitialized()) {
+      data.usuario = {
+        id_usuario: this.usuario.id_usuario,
+        email_usuario: this.usuario.email_usuario,
+        nombre_usuario: this.usuario.nombre_usuario,
+      };
+    } else {
+      delete data.usuario;
+    }
+
+    if (this.productosPedido.isInitialized()) {
+      data.productosPedido = this.productosPedido.getItems().map(linea => {
+        const lineaData = linea.toJSON();
+        if (linea.producto?.isInitialized()) {
+          lineaData.producto = { nombre_prod: linea.producto.nombre_prod };
+        }
+        return lineaData;
+      });
+    } else {
+      delete data.productosPedido;
+    }
+
+    return { ...data, id_usuario: this.id_usuario };
+  }
+}

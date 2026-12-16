@@ -1,13 +1,12 @@
 import cors from 'cors';
 
+const configuredOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000,http://localhost:5173')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
+
 export const corsOptions = {
-  origin: [
-    'http://localhost:3000',    // React (Create React App)
-    'http://localhost:5173',    // Vite (puerto por defecto)
-    'http://127.0.0.1:5173',    // Vite alternativo
-    'http://localhost:5174',    // Vite (puerto alternativo)
-    'http://127.0.0.1:5174'     // Vite alternativo
-  ],
+  origin: configuredOrigins,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: [

@@ -19,7 +19,7 @@ function sanitizeUsuarioInput(req: Request, res: Response, next: NextFunction) {
   }
 
   // Elimina campos undefined
-   Object.keys(req.body.sanitizedInput).forEach((key) => {
+  Object.keys(req.body.sanitizedInput).forEach((key) => {
     if (req.body.sanitizedInput[key] === undefined) {
       delete req.body.sanitizedInput[key]
     }
@@ -57,12 +57,20 @@ function validateUsuarioInput(input: any): string | null {
 }
 
 async function findAll(req: Request, res: Response) {
-  const usuarios = await repository.findAll();
+  const page = Math.max(1, Number.parseInt(req.query.page as string) || 1);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit as string) || 10));
+  const [usuarios, total] = await Promise.all([
+    repository.findAll(page, limit),
+    repository.count(),
+  ]);
   const usuariosSinPassword = usuarios?.map(u => {
     const { contraseña, ...rest } = u.toJSON();
     return rest;
   });
-  res.json({ data: usuariosSinPassword });
+  res.json({
+    data: usuariosSinPassword,
+    pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  });
 }
 
 async function findOne(req: Request, res: Response) {
@@ -78,6 +86,7 @@ async function findOne(req: Request, res: Response) {
 
 async function add(req: Request, res: Response) {
   const input = req.body.sanitizedInput;
+  delete input.tipo_usuario;
   const error = validateUsuarioInput(input);
   if (error) {
     return res.status(400).send({ message: error });
@@ -96,7 +105,7 @@ async function add(req: Request, res: Response) {
 
   try {
     const usuario = await repository.add(input);
-    // No enviar la contraseña ni los datos internos de Sequelize
+    // No enviar la contraseña ni los datos internos del ORM
     const { contraseña, ...usuarioSinPassword } = usuario!.toJSON();
     return res.status(201).send({ message: 'Usuario creado exitosamente', data: usuarioSinPassword });
   } catch (error: any) {
@@ -107,6 +116,7 @@ async function add(req: Request, res: Response) {
 async function update(req: Request, res: Response) {
   const id = req.params.id;
   const input = req.body.sanitizedInput;
+  delete input.tipo_usuario;
 
   // Validar que el usuario exista antes de modificar
   const usuarioActual = await repository.findOne({ id });
@@ -124,7 +134,7 @@ async function update(req: Request, res: Response) {
     return res.status(400).send({ message: 'El usuario debe ser texto no vacío.' });
   }
   if (input.contraseña !== undefined && typeof input.contraseña !== 'string') {
-  return res.status(400).send({ message: 'La contraseña debe ser texto.' });
+    return res.status(400).send({ message: 'La contraseña debe ser texto.' });
   }
   if (input.email_usuario !== undefined && (typeof input.email_usuario !== 'string' || input.email_usuario.trim() === '')) {
     return res.status(400).send({ message: 'El email debe ser texto no vacío.' });
@@ -141,9 +151,7 @@ async function update(req: Request, res: Response) {
   if (input.apellido_usuario !== undefined && (typeof input.apellido_usuario !== 'string' || input.apellido_usuario.trim() === '')) {
     return res.status(400).send({ message: 'El apellido debe ser texto no vacío.' });
   }
-  if (input.tipo_usuario !== undefined && typeof input.tipo_usuario !== 'number') {
-    return res.status(400).send({ message: 'El tipo de usuario debe ser numérico.' });
-  }
+  delete input.tipo_usuario;
 
   // Validar que el nuevo user no esté duplicado
   if (input.user_usuario && input.user_usuario !== usuarioActual.user_usuario) {

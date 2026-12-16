@@ -41,7 +41,16 @@ function validateProductoInput(input: any): string | null {
 
 
 async function findAll(req: Request, res: Response) {
-  res.json({ data: await repository.findAll() });
+  const page = Math.max(1, Number.parseInt(req.query.page as string) || 1);
+  const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit as string) || 10));
+  const [data, total] = await Promise.all([
+    repository.findAll(page, limit),
+    repository.count(),
+  ]);
+  res.json({
+    data,
+    pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  });
 }
 
 async function findRandom(req: Request, res: Response) {
@@ -142,19 +151,19 @@ async function update(req: Request, res: Response) {
     // SI SE CAMBIA EL PRECIO, verificar pedidos asociados
     if (input.precio && input.precio !== productoExistente.precio) {
       const { total_pedidos, pedidos_activos } = await repository.countPedidosAsociados(Number(id));
-      
+
       // Actualizar el producto
       const updatedProducto = await repository.update(id, input);
 
       let mensaje = 'Producto modificado exitosamente';
-      
+
       if (pedidos_activos > 0) {
         mensaje += `. AVISO: Hay ${pedidos_activos} pedidos activos que mantendrán el precio anterior ($${productoExistente.precio}).`;
       } else if (total_pedidos > 0) {
         mensaje += `. NOTA: ${total_pedidos} pedidos antiguos mantienen el precio anterior ($${productoExistente.precio}).`;
       }
-      
-      return res.status(200).send({ 
+
+      return res.status(200).send({
         message: mensaje,
         data: updatedProducto,
         info: {
@@ -166,9 +175,9 @@ async function update(req: Request, res: Response) {
     } else {
       // Actualización normal (sin cambio de precio crítico)
       const updatedProducto = await repository.update(id, input);
-      return res.status(200).send({ 
+      return res.status(200).send({
         message: 'Producto modificado exitosamente',
-        data: updatedProducto 
+        data: updatedProducto
       });
     }
 
@@ -209,34 +218,34 @@ async function findAllForAdmin(req: Request, res: Response) {
 
 async function reactivate(req: Request, res: Response) {
   const id = req.params.id;
-  
+
   try {
     const producto = await repository.reactivate({ id });
-    
+
     if (!producto) {
       return res.status(404).json({ message: 'Producto no encontrado' });
     }
 
     if (producto.activo) {
-      return res.status(200).json({ 
+      return res.status(200).json({
         message: 'El producto ya estaba activo.',
         data: producto
       });
     }
-    
-    return res.status(200).json({ 
+
+    return res.status(200).json({
       message: 'Producto reactivado exitosamente. Los clientes ya pueden verlo.',
       data: producto
     });
-    
+
   } catch (error: any) {
     return res.status(500).json({ message: error.message });
   }
 }
 
-  async function findByTipo(req: Request, res: Response) {
+async function findByTipo(req: Request, res: Response) {
   const idTipo = req.params.idTipo;
-  
+
   if (!idTipo || isNaN(Number(idTipo))) {
     return res.status(400).json({ message: 'ID de tipo de producto inválido' });
   }
@@ -245,31 +254,31 @@ async function reactivate(req: Request, res: Response) {
     const productos = await repository.findByTipoProducto(Number(idTipo));
 
     if (!productos || productos.length === 0) {
-      return res.status(404).json({ 
+      return res.status(404).json({
         message: 'No se encontraron productos para este tipo',
         id_tipo: idTipo
       });
     }
 
-    res.json({ 
+    res.json({
       data: productos,
       total: productos.length,
       id_tipo: idTipo
     });
-    } catch (error: any) {
+  } catch (error: any) {
     res.status(500).json({ message: error.message });
   }
 }
 
-export { 
-  sanitizeProductoInput, 
+export {
+  sanitizeProductoInput,
   findAll,        // Sólo activos
   findRandom,     // Buscar aleatorio
   findOne,      // Buscar por ID
   findByName,   // Buscar por nombre
   findByTipo,   // Buscar por tipo de producto
-  add, 
-  update, 
+  add,
+  update,
   remove,     // Soft/hard delete automático
   findAllForAdmin,   // Todos (para admin)
   reactivate      // Reactivar productos
